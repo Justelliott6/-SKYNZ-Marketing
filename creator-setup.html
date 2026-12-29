@@ -351,7 +351,7 @@
                 </div>
             </div>
             <div style="text-align: right; font-size: 11px; color: #687076;">
-                Build creator pages, custom SKINZ,<br>media boxes, and analytics
+                Creator page demo<br>Saved on this device only
             </div>
         </div>
 
@@ -470,109 +470,82 @@
             });
         }
 
+        const profileFields = ['creatorName','creatorHandle','creatorBio','creatorImage'];
+        const fields = [...profileFields,'pageTitle','pageHandle','pageDescription','pageTheme','youtubeUrl','affiliateLink'];
+        const field = id => document.getElementById(id);
+        const read = ids => Object.fromEntries(ids.map(id => [id,field(id).value.trim()]));
+        const pageKey = handle => 'skynz-demo:page:' + handle.trim().toLowerCase().replace(/^@/,'');
+        let dirty = false;
+        fields.forEach(id => field(id).addEventListener('input', () => { dirty=true; updatePreview(); }));
         function updatePreview() {
-            const creatorName = document.getElementById('creatorName').value;
-            const creatorHandle = document.getElementById('creatorHandle').value;
-            const pageTitle = document.getElementById('pageTitle').value;
-            const pageTheme = document.getElementById('pageTheme').value;
-            const youtubeUrl = document.getElementById('youtubeUrl').value;
-            
-            let preview = '';
-            
-            if (creatorName || creatorHandle || pageTitle) {
-                preview += `
-                    <div class="preview-item">
-                        <label>Creator</label>
-                        <div class="value">${creatorName || 'Not set'} (@${creatorHandle || 'handle'})</div>
-                    </div>
-                `;
+            const data = read(fields);
+            const container = field('previewContent');
+            container.replaceChildren();
+            function row(title, value) {
+                const item = document.createElement('div');
+                item.className = 'preview-item';
+                const label = document.createElement('label');
+                label.textContent = title;
+                const text = document.createElement('div');
+                text.className = 'value';
+                text.textContent = value;
+                item.append(label,text);
+                container.append(item);
             }
-            
-            if (pageTitle) {
-                preview += `
-                    <div class="preview-item">
-                        <label>Page Title</label>
-                        <div class="value">${pageTitle}</div>
-                    </div>
-                `;
-            }
-            
-            if (pageTheme) {
-                preview += `
-                    <div class="preview-item">
-                        <label>Theme</label>
-                        <div class="value">${pageTheme.replace('-', ' ').toUpperCase()}</div>
-                    </div>
-                `;
-            }
-            
-            if (youtubeUrl) {
-                preview += `
-                    <div class="preview-item">
-                        <label>Media Embed</label>
-                        <div class="value">✓ YouTube configured</div>
-                    </div>
-                `;
-            }
-            
-            if (!preview) {
-                preview = '<div class="preview-empty">👁️ Fill out the form to see your page preview</div>';
-            }
-            
-            document.getElementById('previewContent').innerHTML = preview;
+            row('Creator', (data.creatorName || 'Not set') + ' (@' + (data.creatorHandle || 'handle') + ')');
+            if (data.pageTitle) row('Page Title',data.pageTitle);
+            if (data.pageTheme) row('Theme',data.pageTheme.replace('-', ' ').toUpperCase());
+            if (data.youtubeUrl) row('Media','✓ YouTube configured');
         }
-
+        function showStatus(id,message,type='success') {
+            const box = document.createElement('div');
+            box.className = 'status ' + type;
+            box.setAttribute('role','status');
+            box.textContent = message;
+            field(id).replaceChildren(box);
+        }
         function createProfile() {
-            const name = document.getElementById('creatorName').value;
-            const handle = document.getElementById('creatorHandle').value;
-            
-            if (!name || !handle) {
-                showStatus('profileStatus', 'Please fill in all fields', 'error');
-                return;
-            }
-            
-            showStatus('profileStatus', `Creator profile "${name}" created successfully!`, 'success');
-            setTimeout(() => {
+            const data = read(profileFields);
+            if (!data.creatorName || !data.creatorHandle)
+                return showStatus('profileStatus','Enter a name and handle.','error');
+            try {
+                localStorage.setItem('skynz-demo:profile',JSON.stringify(data));
                 switchTab(1);
-                document.getElementById('profileStatus').innerHTML = '';
-            }, 1500);
+                showStatus('pageStatus','Demo profile saved on this device.');
+            } catch { showStatus('profileStatus','Storage unavailable. Profile not saved.','error'); }
         }
-
         function createPage() {
-            const title = document.getElementById('pageTitle').value;
-            const handle = document.getElementById('pageHandle').value;
-            
-            if (!title || !handle) {
-                showStatus('pageStatus', 'Please fill in all fields', 'error');
-                return;
-            }
-            
-            showStatus('pageStatus', `Page "${title}" created successfully!`, 'success');
-            setTimeout(() => {
+            const data = read(fields);
+            if (!data.pageTitle || !data.pageHandle.replace(/^@/,''))
+                return showStatus('pageStatus','Enter a page title and handle.','error');
+            try {
+                const key = pageKey(data.pageHandle);
+                if (localStorage.getItem(key) && !confirm('Replace this saved demo page?')) return;
+                localStorage.setItem(key,JSON.stringify(data));
+                dirty=false;
+                field('loadHandle').value=data.pageHandle;
                 switchTab(2);
-                document.getElementById('pageStatus').innerHTML = '';
-            }, 1500);
+                showStatus('loadStatus','Demo page saved on this device.');
+            } catch { showStatus('pageStatus','Storage unavailable. Page not saved.','error'); }
         }
-
         function loadPage() {
-            const handle = document.getElementById('loadHandle').value;
-            
-            if (!handle) {
-                showStatus('loadStatus', 'Please enter a page handle', 'error');
-                return;
-            }
-            
-            showStatus('loadStatus', `Page "${handle}" loaded successfully!`, 'success');
-            document.getElementById('pageTitle').value = 'Night Vibe Lounge';
-            document.getElementById('pageHandle').value = handle;
-            document.getElementById('pageTheme').value = 'night-vibe';
-            updatePreview();
+            const handle=field('loadHandle').value.trim();
+            try {
+                const data=JSON.parse(localStorage.getItem(pageKey(handle)) || 'null');
+                if (!data || !fields.every(id => typeof data[id] === 'string') || pageKey(data.pageHandle)!==pageKey(handle))
+                    return showStatus('loadStatus','No saved page for this handle on this device.','error');
+                if (dirty && !confirm('Replace your current edits with the saved page?')) return;
+                for (const id of fields) field(id).value=data[id];
+                dirty=false;
+                updatePreview();
+                switchTab(1);
+                showStatus('pageStatus','Saved demo page restored.');
+            } catch { showStatus('loadStatus','Could not read this page.','error'); }
         }
-
-        function showStatus(elementId, message, type) {
-            const element = document.getElementById(elementId);
-            element.innerHTML = `<div class="status ${type}">${message}</div>`;
-        }
+        try {
+            const data=JSON.parse(localStorage.getItem('skynz-demo:profile') || 'null');
+            if (data) for (const id of profileFields) if (typeof data[id]==='string') field(id).value=data[id];
+        } catch { /* Allow a preview without storage. */ }
     </script>
 </body>
 </html>
